@@ -6,12 +6,11 @@ from psycopg.types.json import Jsonb
 SUMMARY = "id, dataset_id, parameters, state, attempts, created_at, finished_at, failure"
 
 
-def enqueue(conn, data, actor, key):
-    params = Jsonb(data.parameters.model_dump())
+def enqueue(conn, dataset_id, parameters, actor, key):
     created = conn.execute(
         f"""INSERT INTO runs(id,dataset_id,parameters,created_by,request_key)
         VALUES (%s,%s,%s,%s,%s) ON CONFLICT(created_by,request_key) DO NOTHING RETURNING {SUMMARY}""",
-        (uuid4(), data.dataset_id, params, actor, key),
+        (uuid4(), dataset_id, Jsonb(parameters), actor, key),
     ).fetchone()
     if created:
         return created, True
@@ -34,6 +33,23 @@ def latest(conn, state, limit, offset):
         query = f"SELECT {SUMMARY} FROM runs WHERE state=%s"
         args = (state,)
     return conn.execute(query + " ORDER BY created_at DESC,id DESC LIMIT %s OFFSET %s", (*args, limit, offset)).fetchall()
+
+
+def latest_approved(conn, dataset_id):
+    """The run behind the roster version the ink table most recently received."""
+    return conn.execute(
+        """SELECT r.* FROM runs r JOIN reviews v ON v.run_id=r.id AND v.verdict='approve'
+        WHERE r.dataset_id=%s AND r.state='succeeded'
+        ORDER BY r.finished_at DESC, r.id DESC LIMIT 1""", (dataset_id,),
+    ).fetchone()
+
+
+def latest_parameters(conn, dataset_id):
+    row = conn.execute(
+        "SELECT parameters FROM runs WHERE dataset_id=%s ORDER BY created_at DESC, id DESC LIMIT 1",
+        (dataset_id,),
+    ).fetchone()
+    return row["parameters"] if row else None
 
 
 def claim(conn):

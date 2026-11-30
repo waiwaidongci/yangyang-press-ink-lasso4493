@@ -62,3 +62,21 @@ def evaluate(rows, params):
         },
         "records": records,
     }
+
+
+def reevaluate(rows, channels):
+    """Re-score the holdout split with a fixed channel subset from the original grouping.
+
+    Used to re-validate the holdout density error of the old test items that are still
+    selected after late density corrections (用仍入选的旧测项单独重验留出误差).
+    """
+    features = matrix(rows, CHANNELS)
+    density = matrix(rows, ["density"]).ravel()
+    test = np.arange(len(rows)) % 5 == 0
+    train = features[~test]
+    response = density[~test]
+    indices = [CHANNELS.index(channel) for channel in channels]
+    scaler = StandardScaler().fit(train[:, indices])
+    calibrated = Ridge(alpha=0.1).fit(scaler.transform(train[:, indices]), response)
+    predicted = calibrated.predict(scaler.transform(features[test][:, indices]))
+    return number(np.mean(np.abs(density[test] - predicted)))

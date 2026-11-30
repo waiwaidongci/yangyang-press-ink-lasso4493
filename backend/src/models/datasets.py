@@ -17,8 +17,9 @@ def insert(conn, name, checksum, rows, actor_id):
     return conn.execute(f"SELECT {SUMMARY} FROM datasets WHERE name=%s", (name,)).fetchone(), False
 
 
-def retrieve(conn, dataset_id):
-    return conn.execute("SELECT * FROM datasets WHERE id=%s", (dataset_id,)).fetchone()
+def retrieve(conn, dataset_id, lock=False):
+    statement = "SELECT * FROM datasets WHERE id=%s FOR UPDATE" if lock else "SELECT * FROM datasets WHERE id=%s"
+    return conn.execute(statement, (dataset_id,)).fetchone()
 
 
 def latest(conn, limit, offset):

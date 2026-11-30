@@ -21,6 +21,8 @@ def publication(run_id):
         "resource": RESOURCE,
         "dataset_id": run["dataset_id"],
         "dataset_sha256": run["report"]["dataset_sha256"],
+        "corrections": run["report"].get("corrections"),
+        "revalidation": run["report"].get("revalidation"),
         "handoff": run["report"]["handoff"],
         "diagnostics": run["report"]["diagnostics"],
         "artifact": run["report"]["artifact"],

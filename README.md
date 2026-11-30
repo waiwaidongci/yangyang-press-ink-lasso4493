@@ -17,9 +17,9 @@ curl --fail http://127.0.0.1:18275/api/workflow
 
 | 用户 | 角色权限 |
 |---|---|
-| analyst | 导入观测、提交计算、浏览并下载已发布产物 |
+| analyst | 导入观测、提交计算、登记密度更正与开印、浏览并下载已发布产物 |
 | reviewer | 审核门槛、记录最终结论、读取审计、下载已发布产物 |
-| reader | 查看观测、运行摘要和已发布产物 |
+| reader | 查看观测、更正与开印记录、运行摘要和已发布产物 |
 
 ## 按班次交接
 
@@ -47,6 +47,16 @@ curl --fail http://127.0.0.1:18275/api/auth/login \
 参数 `mode=all|routine|review` 用于筛选，`limit` 和 `offset` 用于分页。可通过 `fields=id,selection_share` 选择交付字段。
 按 `selection_status` 返回分组数量和复核数，可把 `group_totals` 中的键传给 `group` 取得组内分页。
 响应包含原始观测批次 SHA-256，便于下游追踪。
+
+## 密度更正与开印
+
+调墨表领过一版测项（首个获批发布）后，晚到的密度更正可能让原测项落选。
+
+1. 分析员向 `POST /api/ink-drawdown-trials/{dataset_id}/corrections` 登记更正（`observation_id` 与更正后 `density`，可批量）。原始观测批次不变，更正在计算时按登记顺序覆盖。登记后系统自动沿用该批次最近一次参数排队重算，没开印的批次等这次重算。
+2. 更正只改 `density`，行序与重抽样种子不变，重算沿用原抽样分组。若批次已有获批测项，重算报告的 `revalidation` 会对比新旧入选：`surviving` 为仍入选的旧测项，`dropped` 为落选项，`newly_selected` 另审（在名册中标记 `review`）。`holdout_density_mae` 为仅用仍入选旧测项单独重验的留出误差。
+3. 复验达原门槛（≤ 0.2）才允许审核通过；通过后用 `POST /api/ink-drawdown-trials/{dataset_id}/press-starts` 以 `run_id` 开印，实际使用余下的旧测项。没有旧测项可用时门槛不满足，只能拒绝，批次继续停印。
+4. `GET /api/ink-drawdown-trials/{dataset_id}/press-starts` 查询已开印批次当时用的测项和误差；`GET .../corrections` 查询更正登记。
+5. 更正与开印共享同一登记序号（`registry_seq`），并发时按登记先后互斥处理。开印要求所用运行覆盖全部已登记更正，漏算已登记更正的结果返回 `409 stale_corrections`，不能放行。
 
 ## 观测与算法
 
